@@ -1,5 +1,7 @@
 # Amazon ML Challenge 2026: Large-Scale Business Entity Resolution
 
+**Portfolio audit:** [Verified split-integrity improvement, reproduction steps and limits](docs/JTP_EVALUATION.md). The competition dataset is absent from this checkout; GPU runtime and accuracy were not rerun for this branch.
+
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Hardware: RTX 3060](https://img.shields.io/badge/CUDA-PyTorch%20GPU-green.svg)](https://developer.nvidia.com/cuda-zone)
@@ -33,7 +35,7 @@ Production-grade, memory-bounded entity resolution pipeline resolving **1,732,54
 | **CatBoost GPU Tabular GBDT** | 0.570 (50k) | 61.3% | 44.7% | 8.90% | 4,110,230 | 45 min (GPU) | ❌ **Severe Failure (-17.5%)**: Tabular splits failed on surface text without dense semantics |
 | **V5 Calibrated Pipeline** | 0.674 (LB) | 69.1% | 61.8% | 12.12% | 4,270,746 | 18 min (CPU) | ⚠️ **Regression (-7.1%)**: Aggressive pruning on empty target addresses dropped 74k matches |
 | **V6 ULTIMATE (CPU Stream)** | **0.752** (est) | **80.4%** | **65.2%** | **3.78%** | **6,761,573** | 21 hrs (CPU) | 🚀 **Peak Accuracy**: 12-route blocking, tuned gate (`sc < 0.82`), 104.5 MB output |
-| **V7 ULTIMATE (GPU PyTorch)** | **Target >0.76** | **High** | **High** | **~4.0%** | **~6.8M** | **~35 min (GPU)** | ⚡ **100% GPU Acceleration**: PyTorch Sparse Tensor SpMM + CUDA batch scoring |
+| **V7 ULTIMATE (GPU PyTorch)** | **Target >0.76** | **High** | **High** | **~4.0%** | **~6.8M** | **unmeasured** | GPU implementation; runtime target remains unverified: PyTorch Sparse Tensor SpMM + CUDA batch scoring |
 
 ---
 
@@ -48,7 +50,7 @@ Production-grade, memory-bounded entity resolution pipeline resolving **1,732,54
 4. **Calibrated Singleton Protection Gate**:
    Directly exploits Macro $F_{0.5}$ metric dynamics: predicts empty `""` on ambiguous singletons to lock in a 1.0 score and prevent the catastrophic 0.0 penalty of false positive merges.
 5. **GPU-Accelerated Inference (V7 Ultimate)**:
-   Vectorizes all 8.47M reference targets into GPU sparse matrices (PyTorch CUDA float16), executing batch SpMM blocking and vectorized candidate scoring in ~35 minutes on an NVIDIA RTX 3060.
+   Vectorizes all 8.47M reference targets into GPU sparse matrices (PyTorch CUDA float16), with a proposed RTX 3060 runtime target. A complete timed run is not available in this repository.
 
 ---
 
@@ -134,7 +136,7 @@ AMAZON-ML/
 
 ### 5. CPU V6 Bottleneck $\to$ V7 GPU Rebuild
 * **Failure Analysis:** V6 achieved optimal accuracy (6.76M matches, 3.78% singletons), but executed on single-threaded CPU with mechanical HDD swap thrashing, taking 21.2 hours.
-* **V7 GPU Acceleration:** Rewrote blocking to utilize PyTorch Sparse Tensor Matrix Multiplication (SpMM) on RTX 3060 (12GB VRAM), shrinking candidate retrieval from 21 hours down to under 45 minutes.
+* **V7 GPU Acceleration:** Rewrote blocking to utilize PyTorch Sparse Tensor Matrix Multiplication (SpMM) on RTX 3060 (12GB VRAM), with an under-45-minute target that has not been verified by a complete run.
 
 ---
 
@@ -203,7 +205,7 @@ python3 diagnostics/run_calibrated_cv_sweep.py
 
 ## ⚡ Generating Submission Files
 
-### Option A: GPU-Accelerated Pipeline (Recommended, ~35-45 minutes)
+### Option A: GPU-Accelerated Pipeline (runtime unverified)
 ```bash
 python3 run_gpu_v7_ultimate.py
 ```

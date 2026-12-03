@@ -46,7 +46,7 @@ Over the course of the competition, we engineered, benchmarked, and stress-teste
 | **CatBoost GPU Tabular GBDT** | 0.570 (50k) | 61.3% | 44.7% | 8.90% | 4,110,230 | 45 min (GPU) | ❌ **Severe Failure (-17.5%)**: Tabular splits failed on surface text without dense semantics |
 | **V5 Calibrated Pipeline** | 0.674 (LB) | 69.1% | 61.8% | 12.12% | 4,270,746 | 18 min (CPU) | ⚠️ **Regression (-7.1%)**: Aggressive pruning on empty target addresses dropped 74k matches |
 | **V6 ULTIMATE (CPU Stream)** | **0.752** (est) | **80.4%** | **65.2%** | **3.78%** | **6,761,573** | 21 hrs (CPU) | 🚀 **Peak Accuracy**: 12-route blocking, tuned gate (`sc < 0.82`), 104.5 MB output |
-| **V7 ULTIMATE (GPU PyTorch)** | **Target >0.76** | **High** | **High** | **~4.0%** | **~6.8M** | **~35 min (GPU)** | ⚡ **100% GPU Acceleration**: PyTorch Sparse Tensor SpMM + CUDA batch scoring |
+| **V7 ULTIMATE (GPU PyTorch)** | **Target >0.76** | **High** | **High** | **~4.0%** | **~6.8M** | **unmeasured** | GPU implementation; runtime target remains unverified: PyTorch Sparse Tensor SpMM + CUDA batch scoring |
 
 ---
 
@@ -89,7 +89,7 @@ A hallmark of this project was discovering and diagnosing subtle failure modes u
 * **What Happened:** V6 achieved optimal accuracy (6.76M matches, 3.78% singletons), but took **21.2 hours** to run on a 16-core CPU.
 * **Root Cause Discovery:**
   Processing 1.73M queries against 8.47M targets in pure Python with nested dictionary lookups consumed ~14 GB RAM. As the system reached memory limits, the Linux kernel began swapping memory pages to the mechanical hard drive (`folio_wait_bit_common`). Processing speed degraded from **1,776 entities/second down to 19 entities/second** on the final chunks.
-* **The Fix:** Architected **V7 GPU Ultimate**, utilizing PyTorch Sparse Tensor Matrix Multiplication (SpMM) on the RTX 3060 (12GB VRAM), executing candidate blocking and batch scoring in under 45 minutes with zero swap usage.
+* **The Fix:** Architected **V7 GPU Ultimate**, utilizing PyTorch Sparse Tensor Matrix Multiplication (SpMM) on the RTX 3060 (12GB VRAM), with an under-45-minute and zero-swap target; no complete run log verifies either claim.
 
 ---
 
