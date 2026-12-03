@@ -1,61 +1,67 @@
 #!/usr/bin/env python3
-"""Verify zero-leakage connected-component property of cv_splits_5fold.json.
-
-Ensures:
-- All 5 folds are strictly balanced (~20.0% each)
-- Zero target IDs are shared across folds (strict graph partition)
-- Out-of-fold evaluations provide 100% leak-free estimates of generalizability
-"""
-
-import json
-import os
+"""Fail-closed validation of source coverage and target-disjoint CV folds."""
+import argparse
 import csv
-from collections import defaultdict
+import json
+from collections import Counter
+from pathlib import Path
 
-TRAIN_DIR = "dataset/train"
-SPLITS_PATH = os.path.join(TRAIN_DIR, "cv_splits_5fold.json")
-GT_PATH = os.path.join(TRAIN_DIR, "train_ground_truth.tsv")
 
-def verify_holdout_integrity():
-    print(f"Loading splits from {SPLITS_PATH}...")
-    with open(SPLITS_PATH, "r") as f:
-        s1_to_fold = json.load(f)
-    print(f"Loaded {len(s1_to_fold):,} entity fold assignments.")
+def validate_holdout_integrity(split_path, ground_truth_path, n_folds=5):
+    assignments = json.loads(Path(split_path).read_text(encoding="utf-8"))
+    if not isinstance(assignments, dict) or not assignments:
+        raise ValueError("Split file must contain a nonempty source-to-fold object")
+    bad = [source for source, fold in assignments.items() if type(fold) is not int or not 0 <= fold < n_folds]
+    if bad:
+        raise ValueError(f"Invalid fold assignments for {len(bad)} source IDs")
 
-    fold_counts = defaultdict(int)
-    for s, f in s1_to_fold.items():
-        fold_counts[f] += 1
-    
-    for f_idx in sorted(fold_counts.keys()):
-        print(f"  Fold {f_idx}: {fold_counts[f_idx]:,} entities ({fold_counts[f_idx]/len(s1_to_fold)*100:.2f}%)")
+    seen_sources = set()
+    target_folds = {}
+    duplicates = 0
+    missing = 0
+    links = 0
+    leaks = 0
+    with open(ground_truth_path, newline="", encoding="utf-8") as handle:
+        rows = csv.reader(handle, delimiter="\t")
+        next(rows, None)
+        for row in rows:
+            if not row:
+                continue
+            source = row[0].strip()
+            if not source or source in seen_sources:
+                duplicates += 1
+                continue
+            seen_sources.add(source)
+            fold = assignments.get(source)
+            if fold is None:
+                missing += 1
+                continue
+            for target in (item.strip() for item in (row[1] if len(row) > 1 else "").split(",")):
+                if not target:
+                    continue
+                links += 1
+                previous = target_folds.setdefault(target, fold)
+                if previous != fold:
+                    leaks += 1
+    extra = len(assignments.keys() - seen_sources)
+    if duplicates or missing or extra or leaks:
+        raise ValueError(f"Invalid split: duplicate_sources={duplicates}, missing_sources={missing}, extra_sources={extra}, cross_fold_target_links={leaks}")
+    return {
+        "sources": len(seen_sources),
+        "target_links": links,
+        "unique_targets": len(target_folds),
+        "fold_sizes": dict(sorted(Counter(assignments.values()).items())),
+        "cross_fold_target_links": 0,
+    }
 
-    print("\nChecking target exclusivity across folds (leakage check)...")
-    target_to_folds = defaultdict(set)
-    target_count = 0
-    with open(GT_PATH, "r", encoding="utf-8") as f:
-        reader = csv.reader(f, delimiter="\t")
-        next(reader)
-        for row in reader:
-            if not row: continue
-            s1_id = row[0].strip()
-            f = s1_to_fold.get(s1_id)
-            if f is None: continue
-            raw_matches = row[1].strip() if len(row) > 1 else ""
-            if raw_matches:
-                for t in raw_matches.split(","):
-                    t = t.strip()
-                    if t:
-                        target_to_folds[t].add(f)
-                        target_count += 1
 
-    leaked_targets = {t: folds for t, folds in target_to_folds.items() if len(folds) > 1}
-    print(f"Total target links evaluated: {target_count:,}")
-    print(f"Unique targets: {len(target_to_folds):,}")
-    print(f"Targets shared across folds (LEAKAGE): {len(leaked_targets):,}")
-    if leaked_targets:
-        print(f"ERROR: Found {len(leaked_targets)} leaking targets!")
-    else:
-        print("[CONFIRMED] Zero Target Leakage across all 5 folds. The holdout is strictly leak-free.")
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--splits", default="dataset/train/cv_splits_5fold.json")
+    parser.add_argument("--ground-truth", default="dataset/train/train_ground_truth.tsv")
+    args = parser.parse_args()
+    print(json.dumps(validate_holdout_integrity(args.splits, args.ground_truth), indent=2))
+
 
 if __name__ == "__main__":
-    verify_holdout_integrity()
+    main()

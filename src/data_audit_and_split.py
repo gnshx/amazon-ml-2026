@@ -7,7 +7,7 @@ Performs:
 3. Connected-Component Grouped 5-Fold Cross-Validation split generation.
 """
 
-from collections import defaultdict
+from collections import defaultdict, deque
 import csv
 import json
 import os
@@ -110,12 +110,12 @@ def build_connected_component_folds(s1_to_targets: Dict[str, List[str]], n_split
     print("=" * 50)
     start_time = time.time()
 
-    # Build adjacency list
+    # Namespace IDs so a source and target with the same literal ID cannot collide.
     adj = defaultdict(set)
     for s1, targets in s1_to_targets.items():
         for t in targets:
-            adj[s1].add(t)
-            adj[t].add(s1)
+            adj[("source", s1)].add(("target", t))
+            adj[("target", t)].add(("source", s1))
 
     # Find connected components (BFS)
     visited = set()
@@ -123,16 +123,17 @@ def build_connected_component_folds(s1_to_targets: Dict[str, List[str]], n_split
 
     all_s1_ids = list(s1_to_targets.keys())
     for s1 in all_s1_ids:
-        if s1 in visited:
+        source = ("source", s1)
+        if source in visited:
             continue
         comp_s1 = []
-        queue = [s1]
-        visited.add(s1)
+        queue = deque([source])
+        visited.add(source)
 
         while queue:
-            curr = queue.pop(0)
-            if curr in s1_to_targets:
-                comp_s1.append(curr)
+            curr = queue.popleft()
+            if curr[0] == "source":
+                comp_s1.append(curr[1])
             for neighbor in adj[curr]:
                 if neighbor not in visited:
                     visited.add(neighbor)
@@ -142,8 +143,7 @@ def build_connected_component_folds(s1_to_targets: Dict[str, List[str]], n_split
     print(f"[INFO] Discovered {len(components):,} connected components in {time.time() - start_time:.1f}s.")
 
     # Sort components descending for greedy bin packing
-    random.seed(seed)
-    random.shuffle(components)
+    random.Random(seed).shuffle(components)
     components.sort(key=lambda c: len(c), reverse=True)
 
     # Bin pack into n_splits folds
@@ -161,7 +161,8 @@ def build_connected_component_folds(s1_to_targets: Dict[str, List[str]], n_split
         for s1 in s1_list:
             s1_to_fold[s1] = fold_idx
         sing_count = sum(1 for s in s1_list if len(s1_to_targets[s]) == 0)
-        print(f"  Fold {fold_idx}: {len(s1_list):,} entities | Singletons: {sing_count:,} ({sing_count/len(s1_list)*100:.1f}%)")
+        pct = sing_count / len(s1_list) * 100 if s1_list else 0.0
+        print(f"  Fold {fold_idx}: {len(s1_list):,} entities | Singletons: {sing_count:,} ({pct:.1f}%)")
 
     return s1_to_fold
 
